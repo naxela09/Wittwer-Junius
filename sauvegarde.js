@@ -3,7 +3,7 @@
 // ----------------------------------------------------------------------
 // - LECTURE SEULE : ce fichier ne fait que des « select » dans Supabase,
 //   il n'écrit, ne modifie et n'efface jamais rien.
-// - Toutes les clés de la table kv_store sont prises, sauf les codes PIN.
+// - Toutes les clés de la table kv_store sont prises, sauf l'ancien code PIN.
 // - Chaque valeur est gardée exactement telle qu'elle est dans Supabase
 //   (texte brut), pour permettre plus tard une restauration fidèle.
 // Ce fichier est chargé AVANT app.js : les constantes de app.js (INK, PAPER…)
@@ -18,7 +18,7 @@ function sauvEstCodePin(cle) {
 }
 
 async function sauvLireTout() {
-  if (!supabaseClient) throw new Error("Supabase non configuré");
+  if (!supabaseClient) throw new Error("Supabase nicht eingerichtet");
   const lignes = [];
   let total = null;
   do {
@@ -32,8 +32,8 @@ async function sauvLireTout() {
     if (!data || data.length === 0) break;
     lignes.push(...data);
   } while (lignes.length < total);
-  if (lignes.length === 0) throw new Error("Aucune donnée reçue");
-  if (lignes.length !== total) throw new Error(`Lecture incomplète : ${lignes.length} sur ${total}`);
+  if (lignes.length === 0) throw new Error("Keine Daten erhalten");
+  if (lignes.length !== total) throw new Error(`Unvollständig gelesen: ${lignes.length} von ${total}`);
   return lignes;
 }
 
@@ -92,20 +92,12 @@ function sauvTelecharger(nomFichier, texte) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-// Protégé par le code de modification existant (pin_code), demandé à chaque fois.
-// Si aucun code n'est défini, la sauvegarde est refusée : on ne propose jamais
-// d'en créer un ici (ce fichier n'écrit rien).
+// Affiché seulement après connexion (voir App).
 // Bouton discret en bas de la page d'accueil, avec son message de résultat.
-function BoutonSauvegarde({ fs, pinExistant }) {
+function BoutonSauvegarde({ fs }) {
   const h = React.createElement;
   const [enCours, setEnCours] = React.useState(false);
   const [resultat, setResultat] = React.useState(null);
-  const [codeDemande, setCodeDemande] = React.useState(false);
-  const demander = () => {
-    setResultat(null);
-    if (pinExistant) setCodeDemande(true);
-    else setResultat({ ok: false, sansCode: true });
-  };
   const lancer = async () => {
     setEnCours(true);
     setResultat(null);
@@ -116,7 +108,7 @@ function BoutonSauvegarde({ fs, pinExistant }) {
       sauvTelecharger(nomFichier, texte);
       setResultat({ ok: true, nomFichier, personnes: contenu.nombrePersonnes, entrees: contenu.nombreEntrees });
     } catch (e) {
-      console.error("Erreur de sauvegarde :", e);
+      console.error("Fehler bei der Sicherung:", e);
       setResultat({ ok: false });
     }
     setEnCours(false);
@@ -124,26 +116,13 @@ function BoutonSauvegarde({ fs, pinExistant }) {
   const boite = (fond) => ({ background: fond, color: "#fff", borderRadius: 14, padding: "18px 22px", marginTop: 16, fontSize: fs(20), lineHeight: 1.5 });
   const titre = { fontSize: fs(24), fontWeight: 700 };
   return h("div", { style: { maxWidth: 620, margin: "48px auto 0", paddingTop: 20, borderTop: `1px solid ${INK_SOFT}`, textAlign: "center" } },
-    h("button", { type: "button", className: "btn-big", style: { padding: "12px 24px", fontSize: fs(20) }, disabled: enCours || pinExistant === undefined, onClick: demander },
+    h("button", { type: "button", className: "btn-big", style: { padding: "12px 24px", fontSize: fs(20) }, disabled: enCours, onClick: lancer },
       enCours ? "Sicherung läuft…" : "Daten sichern"),
-    codeDemande && pinExistant && h("div", { style: { textAlign: "left" } }, h(PinModal, {
-      fs, pinExistant,
-      texteValidation: "Geben Sie Ihren vierstelligen Code ein, um die Sicherung herunterzuladen.",
-      onFermer: () => setCodeDemande(false),
-      onValider: (code) => {
-        if (code !== pinExistant) return false;
-        setCodeDemande(false);
-        lancer();
-        return true;
-      },
-    })),
     resultat && resultat.ok && h("div", { role: "status", style: boite("#1E5631") },
       h("div", { style: titre }, "Sicherung heruntergeladen"),
       h("div", null, `${resultat.personnes} Personen und ${resultat.entrees} Einträge.`),
       h("div", { style: { overflowWrap: "anywhere" } }, `Datei: ${resultat.nomFichier}`)),
     resultat && !resultat.ok && h("div", { role: "alert", style: boite("#B3261E") },
       h("div", { style: titre }, "Die Sicherung ist fehlgeschlagen"),
-      h("div", null, resultat.sansCode
-        ? "Es ist noch kein Code festgelegt. Öffnen Sie ⚙️, tippen Sie auf «Gesperrt» und legen Sie zuerst Ihren Code fest."
-        : "Es wurde keine Datei heruntergeladen. Ihre Daten sind nicht betroffen. Prüfen Sie die Internetverbindung und versuchen Sie es erneut.")));
+      h("div", null, "Es wurde keine Datei heruntergeladen. Ihre Daten sind nicht betroffen. Prüfen Sie die Internetverbindung und versuchen Sie es erneut.")));
 }

@@ -24,16 +24,42 @@
       ? supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY)
       : null;
 
+    // Connexion (e-mail + mot de passe). La vraie protection est dans Supabase
+    // (Row Level Security) : ici on ne fait qu'adapter l'interface.
+    window.anmeldung = {
+      // Appelle cb(true/false) au chargement puis à chaque connexion ou déconnexion.
+      beobachten(cb) {
+        if (!supabaseClient) { cb(false); return () => {}; }
+        const { data } = supabaseClient.auth.onAuthStateChange((_evenement, session) => cb(!!session));
+        return () => data.subscription.unsubscribe();
+      },
+      async anmelden(email, passwort) {
+        if (!supabaseClient) return { ok: false, grund: "nicht-eingerichtet" };
+        const { error } = await supabaseClient.auth.signInWithPassword({ email, password: passwort });
+        if (!error) return { ok: true };
+        if (error.code === "invalid_credentials") return { ok: false, grund: "falsch" };
+        if (error.status === 429) return { ok: false, grund: "zu-oft" };
+        console.error("Fehler bei der Anmeldung:", error);
+        return { ok: false, grund: "verbindung" };
+      },
+      async abmelden() {
+        if (!supabaseClient) return true;
+        const { error } = await supabaseClient.auth.signOut({ scope: "local" });
+        if (error) console.error("Fehler bei der Abmeldung:", error);
+        return !error;
+      },
+    };
+
     window.storage = {
       async get(cle) {
-        if (!supabaseClient) throw new Error("Supabase non configuré");
+        if (!supabaseClient) throw new Error("Supabase nicht eingerichtet");
         const { data, error } = await supabaseClient
           .from("kv_store")
           .select("value")
           .eq("id", cle)
           .maybeSingle();
         if (error) throw error;
-        if (!data) throw new Error("clé introuvable");
+        if (!data) throw new Error("Schlüssel nicht gefunden");
         return { key: cle, value: data.value, shared: true };
       },
       async set(cle, valeur) {
@@ -42,7 +68,7 @@
           .from("kv_store")
           .upsert({ id: cle, value: valeur, updated_at: new Date().toISOString() });
         if (error) {
-          console.error("Erreur de sauvegarde Supabase :", error);
+          console.error("Supabase-Speicherfehler:", error);
           return null;
         }
         return { key: cle, value: valeur, shared: true };
