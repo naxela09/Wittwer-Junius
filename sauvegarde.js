@@ -17,7 +17,7 @@ function sauvEstCodePin(cle) {
   return !cle.startsWith("geo:") && /(^|[^a-z])pin([^a-z]|$)/i.test(cle);
 }
 
-async function sauvLireTout() {
+async function sauvLireTout(videPermis) {
   if (!supabaseClient) throw new Error("Supabase nicht eingerichtet");
   const lignes = [];
   let total = null;
@@ -32,7 +32,7 @@ async function sauvLireTout() {
     if (!data || data.length === 0) break;
     lignes.push(...data);
   } while (lignes.length < total);
-  if (lignes.length === 0) throw new Error("Keine Daten erhalten");
+  if (lignes.length === 0 && !(videPermis && total === 0)) throw new Error("Keine Daten erhalten");
   if (lignes.length !== total) throw new Error(`Unvollständig gelesen: ${lignes.length} von ${total}`);
   return lignes;
 }

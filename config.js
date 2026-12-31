@@ -8,4 +8,10 @@
 window.SUPABASE_URL ="https://wfvhiactqeqdexbnyual.supabase.co";
 window.SUPABASE_ANON_KEY ="sb_publishable_aiHbtzn01U1IT9lUeWXA-Q_SFiTvkVt";
 
-
+// Gemeinsames Konto zum Bearbeiten (Supabase > Authentication > Users).
+// Sein Passwort ist der Code, den man in der App eingibt. Den Code NIEMALS hier eintragen!
+// ".invalid" gibt es absichtlich nicht: So kann niemand das Passwort per E-Mail zurücksetzen.
+window.BEARBEITER_EMAIL = "bearbeiten@wittwer-junius.invalid";
+// Öffentliches Anfangs-Passwort dieses Kontos. Solange es gilt, ist noch kein Code festgelegt:
+// Wer zuerst auf "Bearbeiten" klickt, legt den Code fest. Danach ist es wertlos.
+window.START_CODE = "wittwer-junius-start";

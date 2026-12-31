@@ -24,8 +24,9 @@
       ? supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY)
       : null;
 
-    // Connexion (e-mail + mot de passe). La vraie protection est dans Supabase
-    // (Row Level Security) : ici on ne fait qu'adapter l'interface.
+    // Code de modification : c'est le mot de passe du compte commun BEARBEITER_EMAIL
+    // (config.js). Supabase le vérifie et protège l'écriture (Row Level Security) ;
+    // ici on ne fait qu'adapter l'interface. Le code n'est écrit nulle part.
     window.anmeldung = {
       // Appelle cb(true/false) au chargement puis à chaque connexion ou déconnexion.
       beobachten(cb) {
@@ -33,19 +34,45 @@
         const { data } = supabaseClient.auth.onAuthStateChange((_evenement, session) => cb(!!session));
         return () => data.subscription.unsubscribe();
       },
-      async anmelden(email, passwort) {
-        if (!supabaseClient) return { ok: false, grund: "nicht-eingerichtet" };
-        const { error } = await supabaseClient.auth.signInWithPassword({ email, password: passwort });
+      async anmelden(code) {
+        if (!supabaseClient || !window.BEARBEITER_EMAIL) return { ok: false, grund: "nicht-eingerichtet" };
+        const { error } = await supabaseClient.auth.signInWithPassword({ email: window.BEARBEITER_EMAIL, password: code });
         if (!error) return { ok: true };
         if (error.code === "invalid_credentials") return { ok: false, grund: "falsch" };
         if (error.status === 429) return { ok: false, grund: "zu-oft" };
-        console.error("Fehler bei der Anmeldung:", error);
+        console.error("Fehler bei der Code-Eingabe:", error);
         return { ok: false, grund: "verbindung" };
+      },
+      // Vrai tant que personne n'a défini de code (le mot de passe de départ est encore valable).
+      // Requête directe, pour ne pas ouvrir de session dans l'application.
+      async codeFehlt() {
+        if (!supabaseClient || !window.BEARBEITER_EMAIL || !window.START_CODE) return false;
+        const reponse = await fetch(`${window.SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+          method: "POST",
+          headers: { apikey: window.SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ email: window.BEARBEITER_EMAIL, password: window.START_CODE }),
+        });
+        return reponse.ok;
+      },
+      // Change le code : l'ancien est d'abord vérifié, puis les autres appareils sont déconnectés.
+      async codeAendern(alterCode, neuerCode) {
+        const pruefung = await this.anmelden(alterCode);
+        if (!pruefung.ok) return pruefung;
+        const { error } = await supabaseClient.auth.updateUser({ password: neuerCode });
+        if (error) {
+          console.error("Fehler beim Ändern des Codes:", error);
+          if (error.code === "weak_password") return { ok: false, grund: "zu-schwach" };
+          if (error.code === "same_password") return { ok: false, grund: "gleich" };
+          return { ok: false, grund: "aendern" };
+        }
+        const { error: fehlerAndere } = await supabaseClient.auth.signOut({ scope: "others" });
+        if (fehlerAndere) console.error("Andere Geräte konnten nicht gesperrt werden:", fehlerAndere);
+        return { ok: true };
       },
       async abmelden() {
         if (!supabaseClient) return true;
         const { error } = await supabaseClient.auth.signOut({ scope: "local" });
-        if (error) console.error("Fehler bei der Abmeldung:", error);
+        if (error) console.error("Fehler beim Beenden der Bearbeitung:", error);
         return !error;
       },
     };
@@ -73,6 +100,16 @@
         }
         return { key: cle, value: valeur, shared: true };
       },
+      // Écrit plusieurs clés en UNE seule requête : tout est enregistré, ou rien.
+      async setAll(valeurs) {
+        if (!supabaseClient) return false;
+        const maintenant = new Date().toISOString();
+        const { error } = await supabaseClient
+          .from("kv_store")
+          .upsert(Object.entries(valeurs).map(([id, value]) => ({ id, value, updated_at: maintenant })));
+        if (error) console.error("Supabase-Speicherfehler:", error);
+        return !error;
+      },
       // Récupère en UNE seule requête toutes les valeurs déjà enregistrées dont
       // la clé commence par "prefixe" (utilisé notamment par la carte du monde,
       // pour éviter des centaines de petites requêtes une par une).
@@ -92,6 +129,9 @@
 
   <!-- Sauvegarde des données en fichier JSON, lecture seule (doit être chargé avant app.js) -->
   <script src="sauvegarde.js"></script>
+
+  <!-- Import de trouvailles (« Funde importieren »), doit être chargé avant app.js -->
+  <script src="import.js"></script>
 
   <!-- L'application elle-même -->
   <script src="app.js"></script>
